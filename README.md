@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/starve001/YouCli/actions/workflows/ci.yml/badge.svg)](https://github.com/starve001/YouCli/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](./LICENSE)
-[![Python](https://img.shields.io/badge/Python-%3E%3D3.9-3776AB)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/Python-%3E%3D3.10-3776AB)](https://www.python.org/)
 
 给初学者用的跨平台 AI 终端补全工具，支持 **Bash、Zsh 和 PowerShell**。按一下 `Ctrl+G`，把当前命令行补完整——**只写回命令行缓冲区，绝不自动执行**，你检查无误后自己按 Enter。
 
@@ -17,7 +17,7 @@
 
 ### 第 1 步：安装
 
-要求 Python 3.9+（Windows PowerShell 用户需已内置或安装 PSReadLine；Windows 10/11 默认自带）。
+要求 Python 3.10+（Windows PowerShell 用户需已内置或安装 PSReadLine；Windows 10/11 默认自带）。
 
 ```bash
 git clone https://github.com/starve001/YouCli.git

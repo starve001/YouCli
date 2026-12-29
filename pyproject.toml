@@ -7,7 +7,7 @@ name = "youcli"
 version = "0.2.0"
 description = "Cross-platform AI terminal completion for Bash, Zsh and PowerShell (command prefix + natural-language intent modes)"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = "Apache-2.0"
 keywords = ["terminal", "completion", "bash", "zsh", "powershell", "openai-compatible"]
 dependencies = [

@@ -187,7 +187,7 @@ def run_doctor(argv: list[str]) -> int:
     def add(name: str, ok: bool, detail: str, critical: bool = True) -> None:
         checks.append({"name": name, "ok": bool(ok), "detail": detail, "critical": critical})
 
-    py_ok = sys.version_info >= (3, 9)
+    py_ok = sys.version_info >= (3, 10)
     add("python", py_ok, f"{sys.version.split()[0]} ({sys.executable})")
 
     cfg = None

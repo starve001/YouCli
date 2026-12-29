@@ -10,7 +10,7 @@ from typing import Optional
 
 try:
     import tomllib
-except ModuleNotFoundError:  # Python 3.10 fallback
+except ModuleNotFoundError:  # Python < 3.11 fallback
     import tomli as tomllib
 
 _KNOWN_V1_HOSTS = (
