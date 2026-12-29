@@ -130,6 +130,8 @@ class WizardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "config.toml"
             p.write_text('base_url = "https://api.deepseek.com"\nmodel = "deepseek-chat"\napi_key = "sk-1234567890"\n', encoding="utf-8")
+            if os.name != "nt":
+                os.chmod(p, 0o600)
             with patch.dict(os.environ, {**{k: v for k, v in os.environ.items() if not k.startswith("AI_COMPLETE_")}, "AI_COMPLETE_CONFIG": str(p)}, clear=True):
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out):

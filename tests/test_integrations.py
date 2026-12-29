@@ -21,9 +21,21 @@ class IntegrationScriptTests(unittest.TestCase):
         self.assertIn("GetBufferState", text)
         self.assertIn("--line=$line", text)
 
-    @unittest.skipUnless(shutil.which("bash"), "bash not installed")
     def test_bash_syntax_valid(self):
-        res = subprocess.run(["bash", "-n", "integrations/bash.sh"], capture_output=True, text=True, cwd=ROOT)
+        import os
+        candidates = []
+        if os.name == "nt":
+            pf = os.environ.get("ProgramFiles", r"C:\Program Files")
+            candidates.append(Path(pf) / "Git" / "bin" / "bash.exe")
+            candidates.append(Path(pf) / "Git" / "usr" / "bin" / "bash.exe")
+        which_bash = shutil.which("bash")
+        if which_bash and "system32" not in which_bash.lower():
+            candidates.append(Path(which_bash))
+        bash_bin = next((p for p in candidates if p.is_file()), None)
+        if bash_bin is None:
+            self.skipTest("Git Bash / GNU bash not available")
+        script = str((ROOT / "integrations" / "bash.sh").resolve()).replace("\\", "/")
+        res = subprocess.run([str(bash_bin), "-n", script], capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr)
 
     def test_powershell_syntax_and_psreadline_api_real(self):

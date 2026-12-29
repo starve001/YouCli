@@ -79,6 +79,16 @@ class ConfigTests(unittest.TestCase):
                 self.assertEqual(cfg.timeout, 5.0)
                 self.assertEqual(cfg.api_key, "sk-abc")
 
+    @unittest.skipIf(os.name == "nt", "POSIX permission check only")
+    def test_world_readable_config_rejected_on_posix(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "config.toml"
+            p.write_text('api_key = "sk-secret"\n', encoding="utf-8")
+            os.chmod(p, 0o644)
+            with env_patch({"AI_COMPLETE_CONFIG": str(p)}):
+                with self.assertRaisesRegex(ValueError, "chmod 600"):
+                    load_config()
+
 
 if __name__ == "__main__":
     unittest.main()
