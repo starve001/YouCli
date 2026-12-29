@@ -1,14 +1,24 @@
 from __future__ import annotations
 
+import json
 import os
+import re
 import stat
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 try:
     import tomllib
-except ModuleNotFoundError:  # pragma: no cover - Python 3.10 fallback
+except ModuleNotFoundError:  # Python 3.10 fallback
     import tomli as tomllib
+
+_KNOWN_V1_HOSTS = (
+    "api.openai.com",
+    "api.deepseek.com",
+    "api.moonshot.cn",
+    "api.siliconflow.cn",
+)
 
 
 @dataclass(frozen=True)
@@ -16,38 +26,121 @@ class Config:
     base_url: str
     model: str
     api_key: str
-    timeout: float = 15.0
+    timeout: float = 8.0
+    trust_env: bool = True
+    include_history: bool = True
 
 
 def config_path() -> Path:
     override = os.environ.get("AI_COMPLETE_CONFIG")
     if override:
         return Path(override).expanduser()
-    return Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "ai-complete" / "config.toml"
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    try:
+        base = Path(xdg).expanduser() if xdg else Path.home() / ".config"
+    except RuntimeError as exc:
+        raise ValueError("无法确定用户家目录，请设置 AI_COMPLETE_CONFIG 指定配置文件路径") from exc
+    return base / "ai-complete" / "config.toml"
+
+
+def chat_completions_url(base_url: str) -> str:
+    u = base_url.strip().rstrip("/")
+    if not u:
+        raise ValueError("base_url 不能为空")
+    if not u.startswith(("http://", "https://")):
+        raise ValueError(f"base_url 必须以 http:// 或 https:// 开头，当前为: {u!r}")
+    if u.endswith("/chat/completions"):
+        return u
+    if re.search(r"/v\d+[a-z0-9-]*$", u, re.IGNORECASE):
+        return u + "/chat/completions"
+    if any(host in u for host in _KNOWN_V1_HOSTS):
+        return u + "/v1/chat/completions"
+    return u + "/chat/completions"
+
+
+def _parse_bool(raw: object, field: str) -> bool:
+    if isinstance(raw, bool):
+        return raw
+    text = str(raw).strip().lower()
+    if text in ("1", "true", "yes", "on"):
+        return True
+    if text in ("0", "false", "no", "off"):
+        return False
+    raise ValueError(f"{field} 必须是 true 或 false，当前为: {raw!r}")
 
 
 def load_config() -> Config:
     path = config_path()
     values: dict[str, object] = {}
     if path.is_file():
-        with path.open("rb") as file:
-            values = tomllib.load(file)
+        try:
+            with path.open("rb") as file:
+                values = tomllib.load(file)
+        except (OSError, tomllib.TOMLDecodeError) as exc:
+            raise ValueError(f"无法读取配置文件 {path}: {exc}") from exc
         mode = stat.S_IMODE(path.stat().st_mode)
         if os.name != "nt" and mode & 0o077:
             raise ValueError(f"配置文件权限过宽，请执行: chmod 600 {path}")
 
-    api_key = os.environ.get("AI_COMPLETE_API_KEY", str(values.get("api_key", "")))
-    base_url = os.environ.get(
-        "AI_COMPLETE_BASE_URL",
-        str(values.get("base_url", "https://api.openai.com/v1")),
-    )
-    model = os.environ.get("AI_COMPLETE_MODEL", str(values.get("model", "gpt-4o-mini")))
+    api_key = str(os.environ.get("AI_COMPLETE_API_KEY", values.get("api_key", ""))).strip()
+    base_url = str(
+        os.environ.get("AI_COMPLETE_BASE_URL", values.get("base_url", "https://api.openai.com/v1"))
+    ).strip()
+    model = str(os.environ.get("AI_COMPLETE_MODEL", values.get("model", "gpt-4o-mini"))).strip()
     try:
-        timeout = float(os.environ.get("AI_COMPLETE_TIMEOUT", values.get("timeout", 15.0)))
+        timeout = float(os.environ.get("AI_COMPLETE_TIMEOUT", values.get("timeout", 8.0)))
     except (TypeError, ValueError) as exc:
         raise ValueError("AI_COMPLETE_TIMEOUT 或配置文件中的 timeout 必须是数字") from exc
     if timeout <= 0:
         raise ValueError("timeout 必须大于 0")
+
+    trust_env_raw = os.environ.get("AI_COMPLETE_TRUST_ENV", values.get("trust_env", True))
+    history_raw = os.environ.get("AI_COMPLETE_INCLUDE_HISTORY", values.get("include_history", True))
+
+    if not model:
+        raise ValueError("model 不能为空")
     if not api_key:
-        raise ValueError("未配置 API Key，请设置 AI_COMPLETE_API_KEY 或创建配置文件")
-    return Config(base_url=base_url.rstrip("/"), model=model, api_key=api_key, timeout=timeout)
+        raise ValueError("未配置 API Key，请运行 youcli init 或设置 AI_COMPLETE_API_KEY")
+
+    chat_completions_url(base_url)
+    return Config(
+        base_url=base_url.rstrip("/"),
+        model=model,
+        api_key=api_key,
+        timeout=timeout,
+        trust_env=_parse_bool(trust_env_raw, "trust_env"),
+        include_history=_parse_bool(history_raw, "include_history"),
+    )
+
+
+def save_config(
+    *,
+    base_url: str,
+    model: str,
+    api_key: str,
+    timeout: float = 8.0,
+    trust_env: bool = True,
+    include_history: bool = True,
+    path: Optional[Path] = None,
+) -> Path:
+    target = path or config_path()
+    chat_completions_url(base_url)
+    if not model.strip() or not api_key.strip():
+        raise ValueError("model 和 api_key 不能为空")
+    if timeout <= 0:
+        raise ValueError("timeout 必须大于 0")
+    lines = [
+        "# Generated by youcli init",
+        f"base_url = {json.dumps(base_url.strip().rstrip('/'), ensure_ascii=False)}",
+        f"model = {json.dumps(model.strip(), ensure_ascii=False)}",
+        f"api_key = {json.dumps(api_key.strip(), ensure_ascii=False)}",
+        f"timeout = {float(timeout)}",
+        f"trust_env = {'true' if trust_env else 'false'}",
+        f"include_history = {'true' if include_history else 'false'}",
+        "",
+    ]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("\n".join(lines), encoding="utf-8")
+    if os.name != "nt":
+        os.chmod(target, stat.S_IRUSR | stat.S_IWUSR)
+    return target
